@@ -1,0 +1,55 @@
+name: Auto Tag and Release bfc.exe
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next tag and create it
+        id: tag
+        run: |
+          git fetch --tags --force
+          latest=$(git tag -l 'v*' | sort -V | tail -n1)
+          if [ -z "$latest" ]; then
+            next_tag="v1"
+          else
+            num="${latest#v}"
+            next_tag="v$((num + 1))"
+          fi
+          echo "tag=$next_tag" >> "$GITHUB_OUTPUT"
+          git tag "$next_tag"
+          git push origin "$next_tag"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Cross-compile bfc.exe
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: go build -o bfc.exe .
+
+      - name: Create GitHub Release with only bfc.exe
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: bfc ${{ steps.tag.outputs.tag }}
+          files: bfc.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true
