@@ -1,4 +1,4 @@
-name: Auto Tag and Release bfc.exe
+name: Auto Tag and Release bfc
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         id: tag
         run: |
           git fetch --tags --force
-          latest=$(git tag -l 'v*' | sort -V | tail -n1)
+          latest=$(git tag -l 'v[0-9]*' | sort -V | tail -n1)
           if [ -z "$latest" ]; then
             next_tag="v1"
           else
@@ -39,17 +39,30 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Cross-compile bfc.exe
-        env:
-          GOOS: windows
-          GOARCH: amd64
-        run: go build -o bfc.exe .
+      - name: Build bfc binaries for Windows, Linux, and macOS
+        run: |
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o dist/bfc-windows-amd64.exe .
+          GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build -o dist/bfc-linux-amd64 .
+          GOOS=darwin  GOARCH=amd64 CGO_ENABLED=0 go build -o dist/bfc-darwin-amd64 .
+          GOOS=darwin  GOARCH=arm64 CGO_ENABLED=0 go build -o dist/bfc-darwin-arm64 .
 
-      - name: Create GitHub Release with only bfc.exe
+      - name: Compile sample .exe, .elf, and .macho outputs
+        run: |
+          printf '++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++.' > hello.bf
+          ./dist/bfc-linux-amd64 -os windows hello.bf dist/hello.exe
+          ./dist/bfc-linux-amd64 -os linux   hello.bf dist/hello.elf
+          ./dist/bfc-linux-amd64 -os darwin  hello.bf dist/hello.macho
+
+      - name: Create GitHub Release with all binaries
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: bfc ${{ steps.tag.outputs.tag }}
-          files: bfc.exe
+          files: |
+            dist/bfc-*
+            dist/hello.exe
+            dist/hello.elf
+            dist/hello.macho
           generate_release_notes: true
           fail_on_unmatched_files: true
